@@ -1,0 +1,32 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "AlX6Bzz95E1G5hzoysspm"
+uri = "file://artifacts/service-booking/assets/images/icon.png"
+type = "image"
+title = "service booking app icon"
+
+[[generated]]
+id = "ho7r3KylxklKNU8ukSdUU"
+uri = "file://artifacts/service-booking/assets/images/salon.png"
+type = "image"
+title = "salon category image"
+
+[[generated]]
+id = "VNU-noRbDu9wlUILqr12L"
+uri = "file://artifacts/service-booking/assets/images/clinic.png"
+type = "image"
+title = "clinic category image"
+
+[[generated]]
+id = "qb0GGdMRDPhjplUS8U9aE"
+uri = "file://artifacts/service-booking/assets/images/gym.png"
+type = "image"
+title = "gym category image"
+
+[[generated]]
+id = "Z0vjF5R6iisHCcrqgvdBL"
+uri = "file://artifacts/service-booking/assets/images/studio.png"
+type = "image"
+title = "studio category image"
