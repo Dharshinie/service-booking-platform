@@ -3,7 +3,6 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -18,11 +17,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 
-const DEMO_ACCOUNTS = [
-  { id: "c1", name: "Alex Johnson", email: "alex@example.com", role: "customer" as const, phone: "+1 555-0101" },
-  { id: "c2", name: "Maria Garcia", email: "maria@example.com", role: "customer" as const, phone: "+1 555-0102" },
-  { id: "o1", name: "Sarah Mitchell", email: "sarah@luxesalon.com", role: "owner" as const, businessName: "Luxe Salon & Spa", businessCategory: "Salon" as const },
-  { id: "o2", name: "Dr. James Lee", email: "james@healthfirst.com", role: "owner" as const, businessName: "HealthFirst Clinic", businessCategory: "Clinic" as const },
+const DEMO_HINTS = [
+  { label: "User", email: "alex@example.com", password: "password123", color: "#5E35B1", bg: "#EDE7F6" },
+  { label: "Admin", email: "sarah@luxesalon.com", password: "password123", color: "#00897B", bg: "#E8F5F3" },
+  { label: "Super Admin", email: "superadmin@bookeasy.com", password: "super123", color: "#E65100", bg: "#FFF3E0" },
 ];
 
 export default function LoginScreen() {
@@ -30,23 +28,31 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { login } = useApp();
   const [email, setEmail] = useState("");
-  const [selected, setSelected] = useState<typeof DEMO_ACCOUNTS[0] | null>(null);
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
   const handleLogin = () => {
-    const account = DEMO_ACCOUNTS.find(a => a.email.toLowerCase() === email.toLowerCase().trim());
-    if (!account) {
-      Alert.alert("Not Found", "No account found with that email. Try a demo account below.");
-      return;
-    }
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    login(account);
+    setError("");
+    if (!email.trim()) { setError("Please enter your email."); return; }
+    if (!password) { setError("Please enter your password."); return; }
+    setLoading(true);
+    const result = login(email, password);
+    setLoading(false);
+    if (!result.success) { setError(result.error ?? "Login failed."); return; }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.replace("/(tabs)");
   };
 
-  const handleDemoLogin = (account: typeof DEMO_ACCOUNTS[0]) => {
+  const fillDemo = (email: string, password: string) => {
+    setEmail(email);
+    setPassword(password);
+    setError("");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    login(account);
-    router.replace("/(tabs)");
   };
 
   return (
@@ -55,65 +61,96 @@ export default function LoginScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.scroll, { paddingTop: topPad + 24, paddingBottom: bottomPad + 24 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.logoSection}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")}>
+          <Feather name="arrow-left" size={20} color={colors.foreground} />
+        </TouchableOpacity>
+
+        <View style={styles.logoRow}>
           <Image source={require("@/assets/images/icon.png")} style={styles.logo} />
-          <Text style={[styles.appName, { color: colors.foreground }]}>BookEasy</Text>
-          <Text style={[styles.tagline, { color: colors.mutedForeground }]}>Book services you love</Text>
         </View>
+        <Text style={[styles.title, { color: colors.foreground }]}>Welcome back</Text>
+        <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>Sign in to your BookEasy account</Text>
 
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.cardTitle, { color: colors.foreground }]}>Sign In</Text>
-          <View style={[styles.inputWrap, { borderColor: colors.border, backgroundColor: colors.muted }]}>
+          {error ? (
+            <View style={[styles.errorBox, { backgroundColor: "#FFEBEE", borderColor: "#FFCDD2" }]}>
+              <Feather name="alert-circle" size={14} color="#C62828" />
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          ) : null}
+
+          <Text style={[styles.label, { color: colors.foreground }]}>Email Address</Text>
+          <View style={[styles.inputWrap, { borderColor: error && !email ? "#E53935" : colors.border, backgroundColor: colors.muted }]}>
             <Feather name="mail" size={16} color={colors.mutedForeground} />
             <TextInput
               style={[styles.input, { color: colors.foreground }]}
-              placeholder="Enter your email"
+              placeholder="you@example.com"
               placeholderTextColor={colors.mutedForeground}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={t => { setEmail(t); setError(""); }}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
             />
           </View>
+
+          <Text style={[styles.label, { color: colors.foreground }]}>Password</Text>
+          <View style={[styles.inputWrap, { borderColor: colors.border, backgroundColor: colors.muted }]}>
+            <Feather name="lock" size={16} color={colors.mutedForeground} />
+            <TextInput
+              style={[styles.input, { color: colors.foreground }]}
+              placeholder="Enter your password"
+              placeholderTextColor={colors.mutedForeground}
+              value={password}
+              onChangeText={t => { setPassword(t); setError(""); }}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <TouchableOpacity onPress={() => setShowPassword(p => !p)}>
+              <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
-            style={[styles.btn, { backgroundColor: colors.primary }]}
+            style={[styles.btn, { backgroundColor: loading ? colors.secondary : colors.primary }]}
             onPress={handleLogin}
             activeOpacity={0.8}
+            disabled={loading}
           >
-            <Text style={[styles.btnText, { color: colors.primaryForeground }]}>Continue</Text>
+            {loading ? (
+              <Text style={[styles.btnText, { color: colors.secondaryForeground }]}>Signing in...</Text>
+            ) : (
+              <>
+                <Feather name="log-in" size={17} color={colors.primaryForeground} />
+                <Text style={[styles.btnText, { color: colors.primaryForeground }]}>Sign In</Text>
+              </>
+            )}
           </TouchableOpacity>
+
+          <View style={styles.signupRow}>
+            <Text style={[styles.signupLabel, { color: colors.mutedForeground }]}>Don't have an account?</Text>
+            <TouchableOpacity onPress={() => router.push("/signup")}>
+              <Text style={[styles.signupLink, { color: colors.primary }]}>Sign Up</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        <Text style={[styles.demoLabel, { color: colors.mutedForeground }]}>— Demo Accounts —</Text>
-
-        <View style={styles.demoGrid}>
-          {DEMO_ACCOUNTS.map(acc => (
+        <Text style={[styles.demoTitle, { color: colors.mutedForeground }]}>Try a demo account</Text>
+        <View style={styles.demoRow}>
+          {DEMO_HINTS.map(d => (
             <TouchableOpacity
-              key={acc.id}
-              style={[
-                styles.demoCard,
-                { backgroundColor: colors.card, borderColor: selected?.id === acc.id ? colors.primary : colors.border },
-              ]}
-              onPress={() => handleDemoLogin(acc)}
+              key={d.label}
+              style={[styles.demoChip, { backgroundColor: d.bg, borderColor: d.color }]}
+              onPress={() => fillDemo(d.email, d.password)}
               activeOpacity={0.8}
             >
-              <View style={[styles.roleChip, { backgroundColor: acc.role === "owner" ? "#E8F5F3" : "#EDE7F6" }]}>
-                <Feather
-                  name={acc.role === "owner" ? "briefcase" : "user"}
-                  size={12}
-                  color={acc.role === "owner" ? colors.primary : "#5E35B1"}
-                />
-                <Text style={[styles.roleText, { color: acc.role === "owner" ? colors.primary : "#5E35B1" }]}>
-                  {acc.role === "owner" ? "Owner" : "Customer"}
-                </Text>
-              </View>
-              <Text style={[styles.demoName, { color: colors.foreground }]}>{acc.name}</Text>
-              <Text style={[styles.demoEmail, { color: colors.mutedForeground }]} numberOfLines={1}>{acc.email}</Text>
+              <Text style={[styles.demoChipRole, { color: d.color }]}>{d.label}</Text>
+              <Text style={[styles.demoChipEmail, { color: d.color }]} numberOfLines={1}>{d.email}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -124,22 +161,26 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { paddingHorizontal: 20 },
-  logoSection: { alignItems: "center", marginBottom: 32 },
-  logo: { width: 80, height: 80, borderRadius: 20, marginBottom: 12 },
-  appName: { fontSize: 28, fontFamily: "Inter_700Bold", marginBottom: 4 },
-  tagline: { fontSize: 15, fontFamily: "Inter_400Regular" },
-  card: { borderRadius: 16, borderWidth: 1, padding: 20, marginBottom: 28 },
-  cardTitle: { fontSize: 18, fontFamily: "Inter_700Bold", marginBottom: 16 },
-  inputWrap: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 14 },
+  scroll: { paddingHorizontal: 24 },
+  backBtn: { width: 36, height: 36, justifyContent: "center", marginBottom: 24 },
+  logoRow: { alignItems: "center", marginBottom: 20 },
+  logo: { width: 64, height: 64, borderRadius: 16 },
+  title: { fontSize: 26, fontFamily: "Inter_700Bold", marginBottom: 6, textAlign: "center" },
+  subtitle: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", marginBottom: 28 },
+  card: { borderRadius: 18, borderWidth: 1, padding: 20, marginBottom: 28 },
+  errorBox: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 14 },
+  errorText: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#C62828", flex: 1 },
+  label: { fontSize: 13, fontFamily: "Inter_600SemiBold", marginBottom: 8 },
+  inputWrap: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 13, marginBottom: 16 },
   input: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular" },
-  btn: { borderRadius: 12, paddingVertical: 14, alignItems: "center" },
+  btn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 13, paddingVertical: 15, marginTop: 4 },
   btnText: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
-  demoLabel: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", marginBottom: 16 },
-  demoGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  demoCard: { borderRadius: 12, borderWidth: 1.5, padding: 14, width: "47%" },
-  roleChip: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20, alignSelf: "flex-start", marginBottom: 8 },
-  roleText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  demoName: { fontSize: 14, fontFamily: "Inter_600SemiBold", marginBottom: 2 },
-  demoEmail: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  signupRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, marginTop: 16 },
+  signupLabel: { fontSize: 14, fontFamily: "Inter_400Regular" },
+  signupLink: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  demoTitle: { fontSize: 12, fontFamily: "Inter_500Medium", textAlign: "center", marginBottom: 12, letterSpacing: 0.3 },
+  demoRow: { gap: 8 },
+  demoChip: { borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  demoChipRole: { fontSize: 13, fontFamily: "Inter_700Bold", marginBottom: 2 },
+  demoChipEmail: { fontSize: 12, fontFamily: "Inter_400Regular" },
 });

@@ -1,16 +1,19 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useContext, useEffect, useState } from "react";
 
-export type UserRole = "customer" | "owner";
+export type UserRole = "user" | "admin" | "super_admin";
 
 export interface User {
   id: string;
   name: string;
   email: string;
+  password: string;
   role: UserRole;
   phone?: string;
   businessName?: string;
   businessCategory?: ServiceCategory;
+  createdAt: string;
+  isActive: boolean;
 }
 
 export type ServiceCategory = "Salon" | "Clinic" | "Gym" | "Studio";
@@ -76,7 +79,8 @@ interface AppState {
 }
 
 interface AppContextType extends AppState {
-  login: (user: User) => void;
+  login: (email: string, password: string) => { success: boolean; error?: string };
+  signup: (data: SignupData) => { success: boolean; error?: string };
   logout: () => void;
   addBooking: (booking: Booking) => void;
   updateBookingStatus: (bookingId: string, status: BookingStatus) => void;
@@ -86,10 +90,24 @@ interface AppContextType extends AppState {
   addCampaign: (campaign: Campaign) => void;
   updateCampaign: (campaign: Campaign) => void;
   deleteCampaign: (campaignId: string) => void;
+  updateUser: (user: User) => void;
+  deactivateUser: (userId: string) => void;
+  activateUser: (userId: string) => void;
+  changeUserRole: (userId: string, role: UserRole) => void;
   getBookingsForBusiness: (businessId: string) => Booking[];
   getBookingsForCustomer: (customerId: string) => Booking[];
   getServicesForBusiness: (businessId: string) => Service[];
   getBusinessRevenue: (businessId: string) => { total: number; daily: Record<string, number>; monthly: Record<string, number> };
+}
+
+export interface SignupData {
+  name: string;
+  email: string;
+  password: string;
+  phone?: string;
+  role: UserRole;
+  businessName?: string;
+  businessCategory?: ServiceCategory;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -117,6 +135,14 @@ const DEMO_SERVICES: Service[] = [
   { id: "s11", businessId: "b6", name: "Dermatology Consult", description: "Skin specialist appointment", price: 120, duration: 45, category: "Clinic" },
 ];
 
+const DEMO_USERS: User[] = [
+  { id: "c1", name: "Alex Johnson", email: "alex@example.com", password: "password123", role: "user", phone: "+1 555-0101", createdAt: "2026-01-15", isActive: true },
+  { id: "c2", name: "Maria Garcia", email: "maria@example.com", password: "password123", role: "user", phone: "+1 555-0102", createdAt: "2026-02-10", isActive: true },
+  { id: "o1", name: "Sarah Mitchell", email: "sarah@luxesalon.com", password: "password123", role: "admin", businessName: "Luxe Salon & Spa", businessCategory: "Salon", createdAt: "2025-11-01", isActive: true },
+  { id: "o2", name: "Dr. James Lee", email: "james@healthfirst.com", password: "password123", role: "admin", businessName: "HealthFirst Clinic", businessCategory: "Clinic", createdAt: "2025-10-20", isActive: true },
+  { id: "sa1", name: "Super Admin", email: "superadmin@bookeasy.com", password: "super123", role: "super_admin", createdAt: "2025-01-01", isActive: true },
+];
+
 const DEMO_BOOKINGS: Booking[] = [
   { id: "bk1", customerId: "c1", customerName: "Alex Johnson", businessId: "b1", businessName: "Luxe Salon & Spa", serviceId: "s1", serviceName: "Haircut & Style", servicePrice: 65, date: "2026-04-15", time: "10:00", status: "confirmed", createdAt: "2026-04-10" },
   { id: "bk2", customerId: "c1", customerName: "Alex Johnson", businessId: "b3", businessName: "PowerFit Gym", serviceId: "s6", serviceName: "Personal Training Session", servicePrice: 70, date: "2026-04-16", time: "08:00", status: "pending", createdAt: "2026-04-11" },
@@ -132,16 +158,12 @@ const DEMO_CAMPAIGNS: Campaign[] = [
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [users, setUsers] = useState<User[]>([
-    { id: "c1", name: "Alex Johnson", email: "alex@example.com", role: "customer", phone: "+1 555-0101" },
-    { id: "c2", name: "Maria Garcia", email: "maria@example.com", role: "customer", phone: "+1 555-0102" },
-    { id: "o1", name: "Sarah Mitchell", email: "sarah@luxesalon.com", role: "owner", businessName: "Luxe Salon & Spa", businessCategory: "Salon" },
-    { id: "o2", name: "Dr. James Lee", email: "james@healthfirst.com", role: "owner", businessName: "HealthFirst Clinic", businessCategory: "Clinic" },
-  ]);
-  const [businesses, setBusinesses] = useState<Business[]>(DEMO_BUSINESSES);
+  const [users, setUsers] = useState<User[]>(DEMO_USERS);
+  const [businesses] = useState<Business[]>(DEMO_BUSINESSES);
   const [services, setServices] = useState<Service[]>(DEMO_SERVICES);
   const [bookings, setBookings] = useState<Booking[]>(DEMO_BOOKINGS);
   const [campaigns, setCampaigns] = useState<Campaign[]>(DEMO_CAMPAIGNS);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     loadPersistedData();
@@ -149,33 +171,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const loadPersistedData = async () => {
     try {
-      const stored = await AsyncStorage.getItem("@app_state");
+      const stored = await AsyncStorage.getItem("@app_state_v2");
       if (stored) {
         const data = JSON.parse(stored);
         if (data.currentUser) setCurrentUser(data.currentUser);
         if (data.bookings) setBookings(data.bookings);
         if (data.services) setServices(data.services);
         if (data.campaigns) setCampaigns(data.campaigns);
+        if (data.users) setUsers(data.users);
       }
     } catch (_) {}
+    setLoaded(true);
   };
 
-  const persist = async (updates: Partial<AppState>) => {
+  const persist = async (updates: Partial<AppState & { users: User[] }>) => {
     try {
-      const existing = await AsyncStorage.getItem("@app_state");
+      const existing = await AsyncStorage.getItem("@app_state_v2");
       const current = existing ? JSON.parse(existing) : {};
-      await AsyncStorage.setItem("@app_state", JSON.stringify({ ...current, ...updates }));
+      await AsyncStorage.setItem("@app_state_v2", JSON.stringify({ ...current, ...updates }));
     } catch (_) {}
   };
 
-  const login = (user: User) => {
+  const login = (email: string, password: string): { success: boolean; error?: string } => {
+    const user = users.find(u => u.email.toLowerCase() === email.toLowerCase().trim());
+    if (!user) return { success: false, error: "No account found with this email." };
+    if (!user.isActive) return { success: false, error: "This account has been deactivated." };
+    if (user.password !== password) return { success: false, error: "Incorrect password. Try 'password123' or 'super123'." };
     setCurrentUser(user);
     persist({ currentUser: user });
+    return { success: true };
+  };
+
+  const signup = (data: SignupData): { success: boolean; error?: string } => {
+    const exists = users.find(u => u.email.toLowerCase() === data.email.toLowerCase().trim());
+    if (exists) return { success: false, error: "An account with this email already exists." };
+    const newUser: User = {
+      id: `u_${Date.now()}`,
+      name: data.name.trim(),
+      email: data.email.trim().toLowerCase(),
+      password: data.password,
+      role: data.role,
+      phone: data.phone,
+      businessName: data.businessName,
+      businessCategory: data.businessCategory,
+      createdAt: new Date().toISOString().split("T")[0],
+      isActive: true,
+    };
+    setUsers(prev => {
+      const updated = [...prev, newUser];
+      persist({ users: updated });
+      return updated;
+    });
+    setCurrentUser(newUser);
+    persist({ currentUser: newUser });
+    return { success: true };
   };
 
   const logout = () => {
     setCurrentUser(null);
-    AsyncStorage.removeItem("@app_state");
+    AsyncStorage.removeItem("@app_state_v2");
   };
 
   const addBooking = (booking: Booking) => {
@@ -195,83 +249,62 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addService = (service: Service) => {
-    setServices(prev => {
-      const updated = [...prev, service];
-      persist({ services: updated });
-      return updated;
-    });
+    setServices(prev => { const u = [...prev, service]; persist({ services: u }); return u; });
   };
-
   const updateService = (service: Service) => {
-    setServices(prev => {
-      const updated = prev.map(s => s.id === service.id ? service : s);
-      persist({ services: updated });
-      return updated;
-    });
+    setServices(prev => { const u = prev.map(s => s.id === service.id ? service : s); persist({ services: u }); return u; });
   };
-
   const deleteService = (serviceId: string) => {
-    setServices(prev => {
-      const updated = prev.filter(s => s.id !== serviceId);
-      persist({ services: updated });
-      return updated;
-    });
+    setServices(prev => { const u = prev.filter(s => s.id !== serviceId); persist({ services: u }); return u; });
   };
-
   const addCampaign = (campaign: Campaign) => {
-    setCampaigns(prev => {
-      const updated = [...prev, campaign];
-      persist({ campaigns: updated });
-      return updated;
-    });
+    setCampaigns(prev => { const u = [...prev, campaign]; persist({ campaigns: u }); return u; });
   };
-
   const updateCampaign = (campaign: Campaign) => {
-    setCampaigns(prev => {
-      const updated = prev.map(c => c.id === campaign.id ? campaign : c);
-      persist({ campaigns: updated });
-      return updated;
-    });
+    setCampaigns(prev => { const u = prev.map(c => c.id === campaign.id ? campaign : c); persist({ campaigns: u }); return u; });
   };
-
   const deleteCampaign = (campaignId: string) => {
-    setCampaigns(prev => {
-      const updated = prev.filter(c => c.id !== campaignId);
-      persist({ campaigns: updated });
-      return updated;
-    });
+    setCampaigns(prev => { const u = prev.filter(c => c.id !== campaignId); persist({ campaigns: u }); return u; });
+  };
+  const updateUser = (user: User) => {
+    setUsers(prev => { const u = prev.map(x => x.id === user.id ? user : x); persist({ users: u }); return u; });
+    if (currentUser?.id === user.id) { setCurrentUser(user); persist({ currentUser: user }); }
+  };
+  const deactivateUser = (userId: string) => {
+    setUsers(prev => { const u = prev.map(x => x.id === userId ? { ...x, isActive: false } : x); persist({ users: u }); return u; });
+  };
+  const activateUser = (userId: string) => {
+    setUsers(prev => { const u = prev.map(x => x.id === userId ? { ...x, isActive: true } : x); persist({ users: u }); return u; });
+  };
+  const changeUserRole = (userId: string, role: UserRole) => {
+    setUsers(prev => { const u = prev.map(x => x.id === userId ? { ...x, role } : x); persist({ users: u }); return u; });
   };
 
-  const getBookingsForBusiness = (businessId: string) =>
-    bookings.filter(b => b.businessId === businessId);
-
-  const getBookingsForCustomer = (customerId: string) =>
-    bookings.filter(b => b.customerId === customerId);
-
-  const getServicesForBusiness = (businessId: string) =>
-    services.filter(s => s.businessId === businessId);
-
+  const getBookingsForBusiness = (businessId: string) => bookings.filter(b => b.businessId === businessId);
+  const getBookingsForCustomer = (customerId: string) => bookings.filter(b => b.customerId === customerId);
+  const getServicesForBusiness = (businessId: string) => services.filter(s => s.businessId === businessId);
   const getBusinessRevenue = (businessId: string) => {
-    const businessBookings = bookings.filter(
-      b => b.businessId === businessId && (b.status === "completed" || b.status === "confirmed")
-    );
-    const total = businessBookings.reduce((sum, b) => sum + b.servicePrice, 0);
+    const bbs = bookings.filter(b => b.businessId === businessId && (b.status === "completed" || b.status === "confirmed"));
+    const total = bbs.reduce((s, b) => s + b.servicePrice, 0);
     const daily: Record<string, number> = {};
     const monthly: Record<string, number> = {};
-    businessBookings.forEach(b => {
+    bbs.forEach(b => {
       daily[b.date] = (daily[b.date] || 0) + b.servicePrice;
-      const month = b.date.substring(0, 7);
-      monthly[month] = (monthly[month] || 0) + b.servicePrice;
+      const m = b.date.substring(0, 7);
+      monthly[m] = (monthly[m] || 0) + b.servicePrice;
     });
     return { total, daily, monthly };
   };
 
+  if (!loaded) return null;
+
   return (
     <AppContext.Provider value={{
       currentUser, users, businesses, services, bookings, campaigns,
-      login, logout, addBooking, updateBookingStatus,
+      login, signup, logout, addBooking, updateBookingStatus,
       addService, updateService, deleteService,
       addCampaign, updateCampaign, deleteCampaign,
+      updateUser, deactivateUser, activateUser, changeUserRole,
       getBookingsForBusiness, getBookingsForCustomer,
       getServicesForBusiness, getBusinessRevenue,
     }}>

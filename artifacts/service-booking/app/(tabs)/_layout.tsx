@@ -9,8 +9,22 @@ import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 
-function NativeTabLayout({ isOwner }: { isOwner: boolean }) {
-  if (isOwner) {
+function NativeTabLayout({ role }: { role: string }) {
+  if (role === "super_admin") {
+    return (
+      <NativeTabs>
+        <NativeTabs.Trigger name="super-admin">
+          <Icon sf={{ default: "shield", selected: "shield.fill" }} />
+          <Label>Platform</Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="profile">
+          <Icon sf={{ default: "person", selected: "person.fill" }} />
+          <Label>Profile</Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+    );
+  }
+  if (role === "admin") {
     return (
       <NativeTabs>
         <NativeTabs.Trigger name="owner-dashboard">
@@ -54,12 +68,14 @@ function NativeTabLayout({ isOwner }: { isOwner: boolean }) {
   );
 }
 
-function ClassicTabLayout({ isOwner }: { isOwner: boolean }) {
+function ClassicTabLayout({ role }: { role: string }) {
   const colors = useColors();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
+
+  const tabHeaderColor = role === "super_admin" ? "#BF360C" : colors.primary;
 
   const tabBarStyle = {
     position: "absolute" as const,
@@ -71,7 +87,7 @@ function ClassicTabLayout({ isOwner }: { isOwner: boolean }) {
   };
 
   const screenOptions = {
-    tabBarActiveTintColor: colors.primary,
+    tabBarActiveTintColor: tabHeaderColor,
     tabBarInactiveTintColor: colors.mutedForeground,
     headerShown: false,
     tabBarStyle,
@@ -83,7 +99,44 @@ function ClassicTabLayout({ isOwner }: { isOwner: boolean }) {
       ) : null,
   };
 
-  if (isOwner) {
+  const ALL_HIDDEN = [
+    { name: "index" }, { name: "explore" }, { name: "bookings" },
+    { name: "owner-dashboard" }, { name: "owner-services" }, { name: "owner-campaigns" },
+    { name: "super-admin" }, { name: "profile" },
+  ];
+
+  const hiddenScreenOptions = { href: null as null };
+
+  if (role === "super_admin") {
+    return (
+      <Tabs screenOptions={screenOptions}>
+        <Tabs.Screen
+          name="super-admin"
+          options={{
+            title: "Platform",
+            tabBarIcon: ({ color }) =>
+              isIOS ? <SymbolView name="shield" tintColor={color} size={24} /> : <Feather name="shield" size={22} color={color} />,
+          }}
+        />
+        <Tabs.Screen
+          name="profile"
+          options={{
+            title: "Profile",
+            tabBarIcon: ({ color }) =>
+              isIOS ? <SymbolView name="person" tintColor={color} size={24} /> : <Feather name="user" size={22} color={color} />,
+          }}
+        />
+        <Tabs.Screen name="index" options={hiddenScreenOptions} />
+        <Tabs.Screen name="explore" options={hiddenScreenOptions} />
+        <Tabs.Screen name="bookings" options={hiddenScreenOptions} />
+        <Tabs.Screen name="owner-dashboard" options={hiddenScreenOptions} />
+        <Tabs.Screen name="owner-services" options={hiddenScreenOptions} />
+        <Tabs.Screen name="owner-campaigns" options={hiddenScreenOptions} />
+      </Tabs>
+    );
+  }
+
+  if (role === "admin") {
     return (
       <Tabs screenOptions={screenOptions}>
         <Tabs.Screen
@@ -118,9 +171,10 @@ function ClassicTabLayout({ isOwner }: { isOwner: boolean }) {
               isIOS ? <SymbolView name="person" tintColor={color} size={24} /> : <Feather name="user" size={22} color={color} />,
           }}
         />
-        <Tabs.Screen name="index" options={{ href: null }} />
-        <Tabs.Screen name="explore" options={{ href: null }} />
-        <Tabs.Screen name="bookings" options={{ href: null }} />
+        <Tabs.Screen name="index" options={hiddenScreenOptions} />
+        <Tabs.Screen name="explore" options={hiddenScreenOptions} />
+        <Tabs.Screen name="bookings" options={hiddenScreenOptions} />
+        <Tabs.Screen name="super-admin" options={hiddenScreenOptions} />
       </Tabs>
     );
   }
@@ -159,19 +213,20 @@ function ClassicTabLayout({ isOwner }: { isOwner: boolean }) {
             isIOS ? <SymbolView name="person" tintColor={color} size={24} /> : <Feather name="user" size={22} color={color} />,
         }}
       />
-      <Tabs.Screen name="owner-dashboard" options={{ href: null }} />
-      <Tabs.Screen name="owner-services" options={{ href: null }} />
-      <Tabs.Screen name="owner-campaigns" options={{ href: null }} />
+      <Tabs.Screen name="owner-dashboard" options={hiddenScreenOptions} />
+      <Tabs.Screen name="owner-services" options={hiddenScreenOptions} />
+      <Tabs.Screen name="owner-campaigns" options={hiddenScreenOptions} />
+      <Tabs.Screen name="super-admin" options={hiddenScreenOptions} />
     </Tabs>
   );
 }
 
 export default function TabLayout() {
   const { currentUser } = useApp();
-  const isOwner = currentUser?.role === "owner";
+  const role = currentUser?.role ?? "user";
 
   if (isLiquidGlassAvailable()) {
-    return <NativeTabLayout isOwner={isOwner} />;
+    return <NativeTabLayout role={role} />;
   }
-  return <ClassicTabLayout isOwner={isOwner} />;
+  return <ClassicTabLayout role={role} />;
 }

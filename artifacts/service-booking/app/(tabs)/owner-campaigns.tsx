@@ -40,7 +40,7 @@ export default function OwnerCampaignsScreen() {
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
-  if (!currentUser || currentUser.role !== "owner") {
+  if (!currentUser || currentUser.role !== "admin") {
     return (
       <View style={[styles.authWrap, { backgroundColor: colors.background, paddingTop: topPad + 60 }]}>
         <Feather name="tag" size={48} color={colors.border} />
