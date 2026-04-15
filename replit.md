@@ -24,10 +24,13 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Name**: BookEasy
 
 #### Features
-- **Customer side**: Home feed, explore with category filters (Salon, Clinic, Gym, Studio), search, business detail pages, booking flow (date/time selection), upcoming/past bookings view with cancel option
-- **Owner side**: Dashboard with booking management (accept/reject/complete/cancel), revenue section (total/daily/monthly), campaign management (create/edit/delete coupons & discounts), service management (add/edit/delete with price & duration)
-- **Auth**: Role-based demo login (customer vs. owner) — switches tab bar dynamically
-- **Persistence**: AsyncStorage for local state
+- **User side**: Home feed, explore with category filters (Salon, Clinic, Gym, Studio), search, business detail pages, booking flow (date/time selection), upcoming/past bookings view with cancel option
+- **Admin side**: Dashboard with booking management (accept/reject/complete/cancel), revenue section (total/daily/monthly), campaign management (create/edit/delete coupons & discounts), service management (add/edit/delete with price & duration)
+- **Super Admin panel** (6 tabs): Overview stats, Shop Management (add/remove/list all businesses), Verification System (approve/reject pending registrations with owner info), Issues/Complaints (resolve or dismiss user complaints), User Management (role change, activate/deactivate), Bookings (all platform bookings)
+- **Auth**: Sign In + Sign Up with role selection (User/Admin/Super Admin). Two-step signup for Admin (includes business name & category). Demo quick-fill buttons on login screen
+- **Persistence**: AsyncStorage key `@app_state_v3` for all state
+- **Roles**: `user` (browse & book), `admin` (business dashboard), `super_admin` (full platform)
+- **Demo accounts**: alex@example.com/password123 (user), sarah@luxesalon.com/password123 (admin), superadmin@bookeasy.com/super123 (super_admin)
 
 #### Key Files
 - `context/AppContext.tsx` — Global state (users, businesses, services, bookings, campaigns)

@@ -2,6 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useContext, useEffect, useState } from "react";
 
 export type UserRole = "user" | "admin" | "super_admin";
+export type VerificationStatus = "pending" | "approved" | "rejected";
+export type ComplaintStatus = "open" | "resolved" | "dismissed";
 
 export interface User {
   id: string;
@@ -38,6 +40,9 @@ export interface Business {
   rating: number;
   reviewCount: number;
   imageIndex: number;
+  verificationStatus: VerificationStatus;
+  isActive: boolean;
+  appliedAt: string;
 }
 
 export type BookingStatus = "pending" | "confirmed" | "completed" | "cancelled" | "rejected";
@@ -69,16 +74,27 @@ export interface Campaign {
   isActive: boolean;
 }
 
-interface AppState {
+export interface Complaint {
+  id: string;
+  userId: string;
+  userName: string;
+  businessId: string;
+  businessName: string;
+  title: string;
+  description: string;
+  status: ComplaintStatus;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+interface AppContextType {
   currentUser: User | null;
   users: User[];
   businesses: Business[];
   services: Service[];
   bookings: Booking[];
   campaigns: Campaign[];
-}
-
-interface AppContextType extends AppState {
+  complaints: Complaint[];
   login: (email: string, password: string) => { success: boolean; error?: string };
   signup: (data: SignupData) => { success: boolean; error?: string };
   logout: () => void;
@@ -94,6 +110,13 @@ interface AppContextType extends AppState {
   deactivateUser: (userId: string) => void;
   activateUser: (userId: string) => void;
   changeUserRole: (userId: string, role: UserRole) => void;
+  approveBusiness: (businessId: string) => void;
+  rejectBusiness: (businessId: string) => void;
+  removeBusiness: (businessId: string) => void;
+  addBusinessByAdmin: (business: Omit<Business, "id">) => void;
+  resolveComplaint: (complaintId: string) => void;
+  dismissComplaint: (complaintId: string) => void;
+  submitComplaint: (complaint: Omit<Complaint, "id" | "status" | "createdAt">) => void;
   getBookingsForBusiness: (businessId: string) => Booking[];
   getBookingsForCustomer: (customerId: string) => Booking[];
   getServicesForBusiness: (businessId: string) => Service[];
@@ -113,12 +136,16 @@ export interface SignupData {
 const AppContext = createContext<AppContextType | null>(null);
 
 const DEMO_BUSINESSES: Business[] = [
-  { id: "b1", ownerId: "o1", name: "Luxe Salon & Spa", category: "Salon", description: "Premium hair & beauty services", address: "123 Main St, Downtown", rating: 4.8, reviewCount: 124, imageIndex: 0 },
-  { id: "b2", ownerId: "o2", name: "HealthFirst Clinic", category: "Clinic", description: "General practice & wellness", address: "456 Oak Ave, Midtown", rating: 4.6, reviewCount: 89, imageIndex: 1 },
-  { id: "b3", ownerId: "o3", name: "PowerFit Gym", category: "Gym", description: "State-of-the-art fitness center", address: "789 Park Blvd, Uptown", rating: 4.7, reviewCount: 203, imageIndex: 2 },
-  { id: "b4", ownerId: "o4", name: "Creative Space Studio", category: "Studio", description: "Photography & art studio", address: "321 Art Lane, East Side", rating: 4.9, reviewCount: 67, imageIndex: 3 },
-  { id: "b5", ownerId: "o1", name: "Glow Beauty Bar", category: "Salon", description: "Modern beauty & nail services", address: "555 Style St, Westside", rating: 4.5, reviewCount: 98, imageIndex: 0 },
-  { id: "b6", ownerId: "o2", name: "CarePoint Medical", category: "Clinic", description: "Specialist consultations", address: "222 Health Way, Midtown", rating: 4.4, reviewCount: 56, imageIndex: 1 },
+  { id: "b1", ownerId: "o1", name: "Luxe Salon & Spa", category: "Salon", description: "Premium hair & beauty services", address: "123 Main St, Downtown", rating: 4.8, reviewCount: 124, imageIndex: 0, verificationStatus: "approved", isActive: true, appliedAt: "2025-11-01" },
+  { id: "b2", ownerId: "o2", name: "HealthFirst Clinic", category: "Clinic", description: "General practice & wellness", address: "456 Oak Ave, Midtown", rating: 4.6, reviewCount: 89, imageIndex: 1, verificationStatus: "approved", isActive: true, appliedAt: "2025-10-20" },
+  { id: "b3", ownerId: "o3", name: "PowerFit Gym", category: "Gym", description: "State-of-the-art fitness center", address: "789 Park Blvd, Uptown", rating: 4.7, reviewCount: 203, imageIndex: 2, verificationStatus: "approved", isActive: true, appliedAt: "2025-09-15" },
+  { id: "b4", ownerId: "o4", name: "Creative Space Studio", category: "Studio", description: "Photography & art studio", address: "321 Art Lane, East Side", rating: 4.9, reviewCount: 67, imageIndex: 3, verificationStatus: "approved", isActive: true, appliedAt: "2025-12-01" },
+  { id: "b5", ownerId: "o1", name: "Glow Beauty Bar", category: "Salon", description: "Modern beauty & nail services", address: "555 Style St, Westside", rating: 4.5, reviewCount: 98, imageIndex: 0, verificationStatus: "approved", isActive: true, appliedAt: "2026-01-10" },
+  { id: "b6", ownerId: "o2", name: "CarePoint Medical", category: "Clinic", description: "Specialist consultations", address: "222 Health Way, Midtown", rating: 4.4, reviewCount: 56, imageIndex: 1, verificationStatus: "approved", isActive: true, appliedAt: "2026-01-18" },
+  { id: "b7", ownerId: "o5", name: "ZenFlow Yoga Studio", category: "Studio", description: "Hot yoga & meditation classes", address: "88 Serenity Ave, Hillside", rating: 0, reviewCount: 0, imageIndex: 3, verificationStatus: "pending", isActive: false, appliedAt: "2026-04-10" },
+  { id: "b8", ownerId: "o6", name: "PeakPulse Fitness", category: "Gym", description: "CrossFit & HIIT training center", address: "401 Energy Blvd, Westend", rating: 0, reviewCount: 0, imageIndex: 2, verificationStatus: "pending", isActive: false, appliedAt: "2026-04-12" },
+  { id: "b9", ownerId: "o7", name: "Bloom Skincare Clinic", category: "Clinic", description: "Dermatology & aesthetic medicine", address: "77 Glow Lane, Northside", rating: 0, reviewCount: 0, imageIndex: 1, verificationStatus: "pending", isActive: false, appliedAt: "2026-04-14" },
+  { id: "b10", ownerId: "o8", name: "Chrome Barber Shop", category: "Salon", description: "Modern barbering & men's grooming", address: "15 Sharp St, Downtown", rating: 0, reviewCount: 0, imageIndex: 0, verificationStatus: "rejected", isActive: false, appliedAt: "2026-03-28" },
 ];
 
 const DEMO_SERVICES: Service[] = [
@@ -140,6 +167,12 @@ const DEMO_USERS: User[] = [
   { id: "c2", name: "Maria Garcia", email: "maria@example.com", password: "password123", role: "user", phone: "+1 555-0102", createdAt: "2026-02-10", isActive: true },
   { id: "o1", name: "Sarah Mitchell", email: "sarah@luxesalon.com", password: "password123", role: "admin", businessName: "Luxe Salon & Spa", businessCategory: "Salon", createdAt: "2025-11-01", isActive: true },
   { id: "o2", name: "Dr. James Lee", email: "james@healthfirst.com", password: "password123", role: "admin", businessName: "HealthFirst Clinic", businessCategory: "Clinic", createdAt: "2025-10-20", isActive: true },
+  { id: "o3", name: "Mike Chen", email: "mike@powerfit.com", password: "password123", role: "admin", businessName: "PowerFit Gym", businessCategory: "Gym", createdAt: "2025-09-15", isActive: true },
+  { id: "o4", name: "Lisa Park", email: "lisa@creativespace.com", password: "password123", role: "admin", businessName: "Creative Space Studio", businessCategory: "Studio", createdAt: "2025-12-01", isActive: true },
+  { id: "o5", name: "Emma Watts", email: "emma@zenflow.com", password: "password123", role: "admin", businessName: "ZenFlow Yoga Studio", businessCategory: "Studio", createdAt: "2026-04-09", isActive: true },
+  { id: "o6", name: "Jake Torres", email: "jake@peakpulse.com", password: "password123", role: "admin", businessName: "PeakPulse Fitness", businessCategory: "Gym", createdAt: "2026-04-11", isActive: true },
+  { id: "o7", name: "Dr. Priya Nair", email: "priya@bloom.com", password: "password123", role: "admin", businessName: "Bloom Skincare Clinic", businessCategory: "Clinic", createdAt: "2026-04-13", isActive: true },
+  { id: "o8", name: "Dante Cruz", email: "dante@chrome.com", password: "password123", role: "admin", businessName: "Chrome Barber Shop", businessCategory: "Salon", createdAt: "2026-03-27", isActive: true },
   { id: "sa1", name: "Super Admin", email: "superadmin@bookeasy.com", password: "super123", role: "super_admin", createdAt: "2025-01-01", isActive: true },
 ];
 
@@ -151,6 +184,13 @@ const DEMO_BOOKINGS: Booking[] = [
   { id: "bk5", customerId: "c2", customerName: "Maria Garcia", businessId: "b4", businessName: "Creative Space Studio", serviceId: "s8", serviceName: "Portrait Photography", servicePrice: 200, date: "2026-04-18", time: "15:00", status: "confirmed", createdAt: "2026-04-12" },
 ];
 
+const DEMO_COMPLAINTS: Complaint[] = [
+  { id: "cp1", userId: "c1", userName: "Alex Johnson", businessId: "b1", businessName: "Luxe Salon & Spa", title: "Overcharged for service", description: "I was charged $90 for a haircut listed as $65. Staff said price changed but it wasn't updated on the app.", status: "open", createdAt: "2026-04-08" },
+  { id: "cp2", userId: "c2", userName: "Maria Garcia", businessId: "b2", businessName: "HealthFirst Clinic", title: "Appointment not honored", description: "I booked a consultation for 2pm but was told there was no appointment on record when I arrived. Wasted 2 hours.", status: "open", createdAt: "2026-04-11" },
+  { id: "cp3", userId: "c1", userName: "Alex Johnson", businessId: "b3", businessName: "PowerFit Gym", title: "Trainer no-show", description: "Paid for a personal training session. The trainer didn't show up and no one contacted me.", status: "resolved", createdAt: "2026-04-03", resolvedAt: "2026-04-05" },
+  { id: "cp4", userId: "c2", userName: "Maria Garcia", businessId: "b4", businessName: "Creative Space Studio", title: "Misleading portfolio photos", description: "The studio photos on the app look nothing like the actual space. Very disappointing experience.", status: "dismissed", createdAt: "2026-03-30", resolvedAt: "2026-04-02" },
+];
+
 const DEMO_CAMPAIGNS: Campaign[] = [
   { id: "cm1", businessId: "b1", title: "Spring Beauty Sale", description: "20% off all hair services this April", discountPercent: 20, couponCode: "SPRING20", validUntil: "2026-04-30", isActive: true },
   { id: "cm2", businessId: "b1", title: "New Client Special", description: "First visit discount for new clients", discountPercent: 15, couponCode: "NEWCLIENT15", validUntil: "2026-12-31", isActive: true },
@@ -159,19 +199,18 @@ const DEMO_CAMPAIGNS: Campaign[] = [
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [users, setUsers] = useState<User[]>(DEMO_USERS);
-  const [businesses] = useState<Business[]>(DEMO_BUSINESSES);
+  const [businesses, setBusinesses] = useState<Business[]>(DEMO_BUSINESSES);
   const [services, setServices] = useState<Service[]>(DEMO_SERVICES);
   const [bookings, setBookings] = useState<Booking[]>(DEMO_BOOKINGS);
   const [campaigns, setCampaigns] = useState<Campaign[]>(DEMO_CAMPAIGNS);
+  const [complaints, setComplaints] = useState<Complaint[]>(DEMO_COMPLAINTS);
   const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
-    loadPersistedData();
-  }, []);
+  useEffect(() => { loadPersistedData(); }, []);
 
   const loadPersistedData = async () => {
     try {
-      const stored = await AsyncStorage.getItem("@app_state_v2");
+      const stored = await AsyncStorage.getItem("@app_state_v3");
       if (stored) {
         const data = JSON.parse(stored);
         if (data.currentUser) setCurrentUser(data.currentUser);
@@ -179,16 +218,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (data.services) setServices(data.services);
         if (data.campaigns) setCampaigns(data.campaigns);
         if (data.users) setUsers(data.users);
+        if (data.businesses) setBusinesses(data.businesses);
+        if (data.complaints) setComplaints(data.complaints);
       }
     } catch (_) {}
     setLoaded(true);
   };
 
-  const persist = async (updates: Partial<AppState & { users: User[] }>) => {
+  const persist = async (updates: Record<string, unknown>) => {
     try {
-      const existing = await AsyncStorage.getItem("@app_state_v2");
+      const existing = await AsyncStorage.getItem("@app_state_v3");
       const current = existing ? JSON.parse(existing) : {};
-      await AsyncStorage.setItem("@app_state_v2", JSON.stringify({ ...current, ...updates }));
+      await AsyncStorage.setItem("@app_state_v3", JSON.stringify({ ...current, ...updates }));
     } catch (_) {}
   };
 
@@ -217,11 +258,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString().split("T")[0],
       isActive: true,
     };
-    setUsers(prev => {
-      const updated = [...prev, newUser];
-      persist({ users: updated });
-      return updated;
-    });
+    setUsers(prev => { const u = [...prev, newUser]; persist({ users: u }); return u; });
     setCurrentUser(newUser);
     persist({ currentUser: newUser });
     return { success: true };
@@ -229,25 +266,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     setCurrentUser(null);
-    AsyncStorage.removeItem("@app_state_v2");
+    AsyncStorage.removeItem("@app_state_v3");
   };
 
   const addBooking = (booking: Booking) => {
-    setBookings(prev => {
-      const updated = [...prev, booking];
-      persist({ bookings: updated });
-      return updated;
-    });
+    setBookings(prev => { const u = [...prev, booking]; persist({ bookings: u }); return u; });
   };
-
   const updateBookingStatus = (bookingId: string, status: BookingStatus) => {
-    setBookings(prev => {
-      const updated = prev.map(b => b.id === bookingId ? { ...b, status } : b);
-      persist({ bookings: updated });
-      return updated;
-    });
+    setBookings(prev => { const u = prev.map(b => b.id === bookingId ? { ...b, status } : b); persist({ bookings: u }); return u; });
   };
-
   const addService = (service: Service) => {
     setServices(prev => { const u = [...prev, service]; persist({ services: u }); return u; });
   };
@@ -280,6 +307,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUsers(prev => { const u = prev.map(x => x.id === userId ? { ...x, role } : x); persist({ users: u }); return u; });
   };
 
+  const approveBusiness = (businessId: string) => {
+    setBusinesses(prev => { const u = prev.map(b => b.id === businessId ? { ...b, verificationStatus: "approved" as VerificationStatus, isActive: true } : b); persist({ businesses: u }); return u; });
+  };
+  const rejectBusiness = (businessId: string) => {
+    setBusinesses(prev => { const u = prev.map(b => b.id === businessId ? { ...b, verificationStatus: "rejected" as VerificationStatus, isActive: false } : b); persist({ businesses: u }); return u; });
+  };
+  const removeBusiness = (businessId: string) => {
+    setBusinesses(prev => { const u = prev.filter(b => b.id !== businessId); persist({ businesses: u }); return u; });
+  };
+  const addBusinessByAdmin = (business: Omit<Business, "id">) => {
+    const newBiz: Business = { ...business, id: `b_${Date.now()}` };
+    setBusinesses(prev => { const u = [...prev, newBiz]; persist({ businesses: u }); return u; });
+  };
+
+  const resolveComplaint = (complaintId: string) => {
+    setComplaints(prev => { const u = prev.map(c => c.id === complaintId ? { ...c, status: "resolved" as ComplaintStatus, resolvedAt: new Date().toISOString().split("T")[0] } : c); persist({ complaints: u }); return u; });
+  };
+  const dismissComplaint = (complaintId: string) => {
+    setComplaints(prev => { const u = prev.map(c => c.id === complaintId ? { ...c, status: "dismissed" as ComplaintStatus, resolvedAt: new Date().toISOString().split("T")[0] } : c); persist({ complaints: u }); return u; });
+  };
+  const submitComplaint = (complaint: Omit<Complaint, "id" | "status" | "createdAt">) => {
+    const newComplaint: Complaint = { ...complaint, id: `cp_${Date.now()}`, status: "open", createdAt: new Date().toISOString().split("T")[0] };
+    setComplaints(prev => { const u = [...prev, newComplaint]; persist({ complaints: u }); return u; });
+  };
+
   const getBookingsForBusiness = (businessId: string) => bookings.filter(b => b.businessId === businessId);
   const getBookingsForCustomer = (customerId: string) => bookings.filter(b => b.customerId === customerId);
   const getServicesForBusiness = (businessId: string) => services.filter(s => s.businessId === businessId);
@@ -300,11 +352,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      currentUser, users, businesses, services, bookings, campaigns,
+      currentUser, users, businesses, services, bookings, campaigns, complaints,
       login, signup, logout, addBooking, updateBookingStatus,
       addService, updateService, deleteService,
       addCampaign, updateCampaign, deleteCampaign,
       updateUser, deactivateUser, activateUser, changeUserRole,
+      approveBusiness, rejectBusiness, removeBusiness, addBusinessByAdmin,
+      resolveComplaint, dismissComplaint, submitComplaint,
       getBookingsForBusiness, getBookingsForCustomer,
       getServicesForBusiness, getBusinessRevenue,
     }}>
